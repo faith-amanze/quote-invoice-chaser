@@ -88,20 +88,43 @@ def parse_messy_transcript(transcript: str):
 
 
 
+def _pdf_safe(text: object) -> str:
+    s = str(text)
+    replacements = {
+        "?": "NGN ",
+        "?": "-",
+        "?": "-",
+        "?": "|",
+        "?": "'",
+        "?": "'",
+        "?": '"',
+        "?": '"',
+    }
+    for k, v in replacements.items():
+        s = s.replace(k, v)
+    return s.encode("latin-1", errors="replace").decode("latin-1")
+
+
 def build_receipt_pdf(cur: dict) -> bytes:
     pdf = FPDF()
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=15)
 
-    c = "NGN " if cur["currency"] == "?" else cur["currency"]
-    doc_type = "RECEIPT" if cur["status"] == "Paid" else "QUOTE / INVOICE"
+    raw_curr = str(cur.get("currency", "NGN")).strip()
+    c = "NGN " if ("?" in raw_curr or raw_curr.upper() == "NGN") else f"{raw_curr} "
+    doc_type = "RECEIPT" if cur.get("status") == "Paid" else "QUOTE / INVOICE"
 
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, f"{cur['biz']} - {doc_type}", ln=True)
+    pdf.cell(0, 10, _pdf_safe(f"{cur['biz']} - {doc_type}"), ln=True)
 
     pdf.set_font("Helvetica", "", 11)
-    pdf.cell(0, 7, f"Invoice ID: {cur['id']}   |   Date: {date.today().isoformat()}   |   Status: {cur['status']}", ln=True)
-    pdf.cell(0, 7, f"Bill to: {cur['buyer']}", ln=True)
+    pdf.cell(
+        0,
+        7,
+        _pdf_safe(f"Invoice ID: {cur['id']}   |   Date: {date.today().isoformat()}   |   Status: {cur['status']}"),
+        ln=True,
+    )
+    pdf.cell(0, 7, _pdf_safe(f"Bill to: {cur['buyer']}"), ln=True)
     pdf.ln(5)
 
     pdf.set_font("Helvetica", "B", 10)
@@ -112,26 +135,25 @@ def build_receipt_pdf(cur: dict) -> bytes:
 
     pdf.set_font("Helvetica", "", 10)
     for it in cur["items"]:
-        pdf.cell(95, 8, str(it["Item"])[:48], border=1)
-        pdf.cell(20, 8, str(it["Qty"]), border=1, align="C")
-        pdf.cell(35, 8, f"{c}{it['Unit']:,}", border=1, align="R")
-        pdf.cell(40, 8, f"{c}{it['Amount']:,}", border=1, align="R", ln=True)
+        pdf.cell(95, 8, _pdf_safe(str(it["Item"])[:48]), border=1)
+        pdf.cell(20, 8, _pdf_safe(it["Qty"]), border=1, align="C")
+        pdf.cell(35, 8, _pdf_safe(f"{c}{it['Unit']:,}"), border=1, align="R")
+        pdf.cell(40, 8, _pdf_safe(f"{c}{it['Amount']:,}"), border=1, align="R", ln=True)
 
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 10, f"Total: {c}{cur['total']:,}", align="R", ln=True)
+    pdf.cell(0, 10, _pdf_safe(f"Total: {c}{cur['total']:,}"), align="R", ln=True)
 
     pdf.ln(4)
     pdf.set_font("Helvetica", "", 10)
     pdf.cell(
         0,
         8,
-        f"Pay via Bank Transfer: {cur['bank_name']}  |  {cur['acct_num']}  |  {cur['acct_name']}",
+        _pdf_safe(f"Pay via Bank Transfer: {cur['bank_name']}  |  {cur['acct_num']}  |  {cur['acct_name']}"),
         ln=True,
     )
 
     return bytes(pdf.output())
-
 
 def build_receipt_png(cur: dict) -> bytes:
     c = "NGN " if cur["currency"] == "?" else cur["currency"]
