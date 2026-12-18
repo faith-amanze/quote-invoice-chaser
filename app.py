@@ -87,94 +87,6 @@ def parse_messy_transcript(transcript: str):
     return items, skipped
 
 
-col1, col2 = st.columns(2)
-
-sample_chat = (
-    "Hey sis, pls confirm this order:\n"
-    "2x Ankara bundle @ 18500\n"
-    "Waybill dispatch fee - 4.5k\n"
-    "3 Lace yard, 6000 each\n"
-    "Will transfer by evening"
-)
-
-with col1:
-    biz = st.text_input("Business Name", "Ada's Fabrics & Logistics")
-    currency = st.selectbox("Currency", ["₦", "$"])
-    buyer = st.text_input("Buyer Name", "Chinedu")
-    phone = st.text_input("Buyer WhatsApp (digits)", "2348030000000")
-
-    st.markdown("**Bank Transfer Details (for invoice/receipt)**")
-    b_col1, b_col2, b_col3 = st.columns(3)
-    with b_col1:
-        bank_name = st.text_input("Bank", "GTBank")
-    with b_col2:
-        acct_num = st.text_input("Account No.", "0123456789")
-    with b_col3:
-        acct_name = st.text_input("Account Name", "Ada Fabrics Nig")
-
-    transcript = st.text_area(
-        "Messy Chat / Transcript",
-        sample_chat,
-        height=150,
-    )
-    tone = st.selectbox("Reminder Tone", ["Friendly Nudge", "Due Today", "Polite Final Check-in"])
-    status = st.selectbox("Status", ["Draft", "Sent", "Paid"], index=1)
-
-    if st.button("Generate Quote / Receipt", type="primary"):
-        items, skipped = parse_messy_transcript(transcript)
-        total = sum(x["Amount"] for x in items)
-        inv_id = f"#INV-{100 + len(st.session_state.invoices) + 1}"
-        st.session_state.current = {
-            "id": inv_id,
-            "biz": biz,
-            "buyer": buyer,
-            "phone": re.sub(r"\D", "", phone),
-            "currency": currency,
-            "bank_name": bank_name.strip(),
-            "acct_num": acct_num.strip(),
-            "acct_name": acct_name.strip(),
-            "items": items,
-            "skipped": skipped,
-            "total": total,
-            "status": status,
-            "tone": tone,
-        }
-        st.session_state.invoices.insert(0, st.session_state.current)
-
-with col2:
-    cur = st.session_state.get("current")
-    if cur:
-        c = cur["currency"]
-        doc_type = "RECEIPT" if cur["status"] == "Paid" else "QUOTE / INVOICE"
-        st.subheader(f"{cur['id']} — {cur['biz']} ({doc_type})")
-        st.write(f"**Bill to:** {cur['buyer']} | **Date:** {date.today().isoformat()} | **Status:** {cur['status']}")
-
-        if cur["items"]:
-            st.dataframe(cur["items"], width="stretch", hide_index=True)
-        else:
-            st.warning("No priced line items matched yet. Try formats like `2x Ankara @ 18500` or `Waybill - 4.5k`.")
-
-        if cur.get("skipped"):
-            st.caption("Ignored / non-item chat lines: " + " | ".join(cur["skipped"]))
-
-        total_str = f"{c}{cur['total']:,}"
-        st.markdown(f"### Total: {total_str}")
-
-        st.info(
-            f"**Pay via Bank Transfer:** {cur['bank_name']} · **{cur['acct_num']}** · {cur['acct_name']}"
-        )
-
-        lines = [
-            f"{cur['biz']} — {doc_type} {cur['id']}",
-            f"Buyer: {cur['buyer']} | Status: {cur['status']}",
-            "Items:",
-        ]
-        for it in cur["items"]:
-            lines.append(f"- {it['Qty']}x {it['Item']} @ {c}{it['Unit']:,} = {c}{it['Amount']:,}")
-        lines.append(f"Total: {total_str}")
-        lines.append(f"Bank: {cur['bank_name']} | {cur['acct_num']} | {cur['acct_name']}")
-        receipt_text = "\n".join(lines)
-
 
 def build_receipt_pdf(cur: dict) -> bytes:
     pdf = FPDF()
@@ -272,33 +184,104 @@ def build_receipt_png(cur: dict) -> bytes:
     img.save(buf, format="PNG")
     return buf.getvalue()
 
+col1, col2 = st.columns(2)
+
+sample_chat = (
+    "Hey sis, pls confirm this order:\n"
+    "2x Ankara bundle @ 18500\n"
+    "Waybill dispatch fee - 4.5k\n"
+    "3 Lace yard, 6000 each\n"
+    "Will transfer by evening"
+)
+
+with col1:
+    biz = st.text_input("Business Name", "Ada's Fabrics & Logistics")
+    currency = st.selectbox("Currency", ["₦", "$"])
+    buyer = st.text_input("Buyer Name", "Chinedu")
+    phone = st.text_input("Buyer WhatsApp (digits)", "2348030000000")
+
+    st.markdown("**Bank Transfer Details (for invoice/receipt)**")
+    b_col1, b_col2, b_col3 = st.columns(3)
+    with b_col1:
+        bank_name = st.text_input("Bank", "GTBank")
+    with b_col2:
+        acct_num = st.text_input("Account No.", "0123456789")
+    with b_col3:
+        acct_name = st.text_input("Account Name", "Ada Fabrics Nig")
+
+    transcript = st.text_area(
+        "Messy Chat / Transcript",
+        sample_chat,
+        height=150,
+    )
+    tone = st.selectbox("Reminder Tone", ["Friendly Nudge", "Due Today", "Polite Final Check-in"])
+    status = st.selectbox("Status", ["Draft", "Sent", "Paid"], index=1)
+
+    if st.button("Generate Quote / Receipt", type="primary"):
+        items, skipped = parse_messy_transcript(transcript)
+        total = sum(x["Amount"] for x in items)
+        inv_id = f"#INV-{100 + len(st.session_state.invoices) + 1}"
+        st.session_state.current = {
+            "id": inv_id,
+            "biz": biz,
+            "buyer": buyer,
+            "phone": re.sub(r"\D", "", phone),
+            "currency": currency,
+            "bank_name": bank_name.strip(),
+            "acct_num": acct_num.strip(),
+            "acct_name": acct_name.strip(),
+            "items": items,
+            "skipped": skipped,
+            "total": total,
+            "status": status,
+            "tone": tone,
+        }
+        st.session_state.invoices.insert(0, st.session_state.current)
+
+with col2:
+    cur = st.session_state.get("current")
+    if cur:
+        c = cur["currency"]
+        doc_type = "RECEIPT" if cur["status"] == "Paid" else "QUOTE / INVOICE"
+        st.subheader(f"{cur['id']} — {cur['biz']} ({doc_type})")
+        st.write(f"**Bill to:** {cur['buyer']} | **Date:** {date.today().isoformat()} | **Status:** {cur['status']}")
+
+        if cur["items"]:
+            st.dataframe(cur["items"], width="stretch", hide_index=True)
+        else:
+            st.warning("No priced line items matched yet. Try formats like `2x Ankara @ 18500` or `Waybill - 4.5k`.")
+
+        if cur.get("skipped"):
+            st.caption("Ignored / non-item chat lines: " + " | ".join(cur["skipped"]))
+
+        total_str = f"{c}{cur['total']:,}"
+        st.markdown(f"### Total: {total_str}")
+
+        st.info(
+            f"**Pay via Bank Transfer:** {cur['bank_name']} · **{cur['acct_num']}** · {cur['acct_name']}"
+        )
+
+        lines = [
+            f"{cur['biz']} — {doc_type} {cur['id']}",
+            f"Buyer: {cur['buyer']} | Status: {cur['status']}",
+            "Items:",
+        ]
+        for it in cur["items"]:
+            lines.append(f"- {it['Qty']}x {it['Item']} @ {c}{it['Unit']:,} = {c}{it['Amount']:,}")
+        lines.append(f"Total: {total_str}")
+        lines.append(f"Bank: {cur['bank_name']} | {cur['acct_num']} | {cur['acct_name']}")
+        receipt_text = "\n".join(lines)
+
         with st.expander("Copyable Quote / Receipt Text", expanded=False):
             st.code(receipt_text, language="text")
+            receipt_stem = cur['id'].strip('#').lower()
             d1, d2, d3 = st.columns(3)
             with d1:
-                st.download_button(
-                    "Download (.txt)",
-                    data=receipt_text,
-                    file_name=f"{cur['id'].strip('#').lower()}-receipt.txt",
-                    mime="text/plain",
-                )
+                st.download_button('Download (.txt)', data=receipt_text, file_name=receipt_stem + '-receipt.txt', mime='text/plain')
             with d2:
-                st.download_button(
-                    "Download (.pdf)",
-                    data=build_receipt_pdf(cur),
-                    file_name=f"{cur['id'].strip('#').lower()}-receipt.pdf",
-                    mime="application/pdf",
-                )
+                st.download_button('Download (.pdf)', data=build_receipt_pdf(cur), file_name=receipt_stem + '-receipt.pdf', mime='application/pdf')
             with d3:
-                st.download_button(
-                    "Download (.png)",
-                    data=build_receipt_png(cur),
-                    file_name=f"{cur['id'].strip('#').lower()}-receipt.png",
-                    mime="image/png",
-                )
-.lower()}-receipt.txt",
-                mime="text/plain",
-            )
+                st.download_button('Download (.png)', data=build_receipt_png(cur), file_name=receipt_stem + '-receipt.png', mime='image/png')
 
         if cur["status"] == "Paid":
             msg = f"Hi {cur['buyer']}, thank you for your payment of {total_str} for {cur['id']} at {cur['biz']}! Your receipt is ready."
