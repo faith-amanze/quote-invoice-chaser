@@ -1,6 +1,9 @@
 ﻿import re
 from datetime import date
 from urllib.parse import quote
+import io
+from fpdf import FPDF
+from PIL import Image, ImageDraw, ImageFont
 import streamlit as st
 
 st.set_page_config(page_title="Quote & Invoice Chaser", page_icon="🧾", layout="wide")
@@ -172,12 +175,128 @@ with col2:
         lines.append(f"Bank: {cur['bank_name']} | {cur['acct_num']} | {cur['acct_name']}")
         receipt_text = "\n".join(lines)
 
+
+def build_receipt_pdf(cur: dict) -> bytes:
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_auto_page_break(auto=True, margin=15)
+
+    c = "NGN " if cur["currency"] == "?" else cur["currency"]
+    doc_type = "RECEIPT" if cur["status"] == "Paid" else "QUOTE / INVOICE"
+
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, f"{cur['biz']} - {doc_type}", ln=True)
+
+    pdf.set_font("Helvetica", "", 11)
+    pdf.cell(0, 7, f"Invoice ID: {cur['id']}   |   Date: {date.today().isoformat()}   |   Status: {cur['status']}", ln=True)
+    pdf.cell(0, 7, f"Bill to: {cur['buyer']}", ln=True)
+    pdf.ln(5)
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(95, 8, "Item", border=1)
+    pdf.cell(20, 8, "Qty", border=1, align="C")
+    pdf.cell(35, 8, "Unit", border=1, align="R")
+    pdf.cell(40, 8, "Amount", border=1, align="R", ln=True)
+
+    pdf.set_font("Helvetica", "", 10)
+    for it in cur["items"]:
+        pdf.cell(95, 8, str(it["Item"])[:48], border=1)
+        pdf.cell(20, 8, str(it["Qty"]), border=1, align="C")
+        pdf.cell(35, 8, f"{c}{it['Unit']:,}", border=1, align="R")
+        pdf.cell(40, 8, f"{c}{it['Amount']:,}", border=1, align="R", ln=True)
+
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 10, f"Total: {c}{cur['total']:,}", align="R", ln=True)
+
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(
+        0,
+        8,
+        f"Pay via Bank Transfer: {cur['bank_name']}  |  {cur['acct_num']}  |  {cur['acct_name']}",
+        ln=True,
+    )
+
+    return bytes(pdf.output())
+
+
+def build_receipt_png(cur: dict) -> bytes:
+    c = "NGN " if cur["currency"] == "?" else cur["currency"]
+    doc_type = "RECEIPT" if cur["status"] == "Paid" else "QUOTE / INVOICE"
+
+    width = 900
+    row_h = 44
+    height = 380 + max(1, len(cur["items"])) * row_h
+
+    img = Image.new("RGB", (width, height), "#FAF8F5")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default()
+
+    y = 32
+    draw.text((40, y), f"{cur['biz']} ? {doc_type} ({cur['id']})", fill="#111827", font=font)
+    y += 28
+    draw.text((40, y), f"Buyer: {cur['buyer']}   |   Date: {date.today().isoformat()}   |   Status: {cur['status']}", fill="#374151", font=font)
+    y += 36
+
+    draw.line([(40, y), (width - 40, y)], fill="#D1D5DB", width=2)
+    y += 14
+    draw.text((40, y), "ITEM", fill="#111827", font=font)
+    draw.text((500, y), "QTY", fill="#111827", font=font)
+    draw.text((610, y), "UNIT", fill="#111827", font=font)
+    draw.text((740, y), "AMOUNT", fill="#111827", font=font)
+    y += 28
+
+    for it in cur["items"]:
+        draw.text((40, y), str(it["Item"])[:42], fill="#1F2937", font=font)
+        draw.text((500, y), str(it["Qty"]), fill="#1F2937", font=font)
+        draw.text((610, y), f"{c}{it['Unit']:,}", fill="#1F2937", font=font)
+        draw.text((740, y), f"{c}{it['Amount']:,}", fill="#1F2937", font=font)
+        y += row_h
+
+    y += 10
+    draw.line([(40, y), (width - 40, y)], fill="#111827", width=2)
+    y += 20
+    draw.text((640, y), f"TOTAL: {c}{cur['total']:,}", fill="#111827", font=font)
+    y += 44
+    draw.text(
+        (40, y),
+        f"Bank Transfer: {cur['bank_name']} ? {cur['acct_num']} ? {cur['acct_name']}",
+        fill="#374151",
+        font=font,
+    )
+    y += 32
+    draw.text((40, y), "Generated via Quote & Invoice Chaser", fill="#6B7280", font=font)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
         with st.expander("Copyable Quote / Receipt Text", expanded=False):
             st.code(receipt_text, language="text")
-            st.download_button(
-                "Download Receipt (.txt)",
-                data=receipt_text,
-                file_name=f"{cur['id'].strip('#').lower()}-receipt.txt",
+            d1, d2, d3 = st.columns(3)
+            with d1:
+                st.download_button(
+                    "Download (.txt)",
+                    data=receipt_text,
+                    file_name=f"{cur['id'].strip('#').lower()}-receipt.txt",
+                    mime="text/plain",
+                )
+            with d2:
+                st.download_button(
+                    "Download (.pdf)",
+                    data=build_receipt_pdf(cur),
+                    file_name=f"{cur['id'].strip('#').lower()}-receipt.pdf",
+                    mime="application/pdf",
+                )
+            with d3:
+                st.download_button(
+                    "Download (.png)",
+                    data=build_receipt_png(cur),
+                    file_name=f"{cur['id'].strip('#').lower()}-receipt.png",
+                    mime="image/png",
+                )
+.lower()}-receipt.txt",
                 mime="text/plain",
             )
 
